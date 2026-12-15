@@ -69,7 +69,7 @@ def main():
         urllib.request.urlopen(urllib.request.Request(URL, headers={"User-Agent": "Mozilla/5.0"}), timeout=90).read()
     cams = convert(raw)
     old = len(json.loads(OUT.read_text("utf-8"))["cams"]) if OUT.exists() else 0
-    # 來源壞掉或欄位改版時寧可停在舊資料，也不要發布一份空的
+    # 來源壞掉或欄位改版時，寧可停在舊資料也不要發布空的
     if len(cams) < max(1000, old * 0.8):
         sys.exit(f"只解析出 {len(cams)} 筆（上次 {old} 筆），不更新")
     today = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).date().isoformat()
