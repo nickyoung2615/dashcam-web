@@ -292,9 +292,15 @@ function autoTick() {
 }
 setInterval(autoTick, 1000);
 addEventListener('pointerdown', () => { touchedAt = Date.now(); document.body.classList.remove('quiet'); }, true);
-// iOS 要點過一次畫面才肯出聲，第一次點任何地方就順便打開語音
+// iOS 要點過一次畫面才肯出聲、才肯讓螢幕常亮。自動待命時還沒點過，所以每次點都補要一次常亮
+// 一定要連 touchend 一起聽：iOS 上點鏡頭畫面不會產生 click（模擬器實測），只聽 click 等於沒作用
 let voiced = false;
-addEventListener('click', () => { if (!voiced) { voiced = true; $('tapVoice').hidden = true; if (armed || stream) say('語音已開啟'); } }, true);
+function touched() {
+  if (!voiced) { voiced = true; $('tapVoice').hidden = true; if (armed || stream) say('語音已開啟'); }
+  if (armed || recording) keepAwake();
+}
+addEventListener('touchend', touched, true);
+addEventListener('click', touched, true);
 
 function saveRun() { runs = runs.filter(r => r.id !== run.id).concat(run).slice(-20); store('runs', runs); }
 
@@ -331,14 +337,17 @@ setInterval(() => {
 }, 1000);
 
 /* ---------- 螢幕常亮、關螢幕 ---------- */
-let wake = null;
+let wake = null, waking = false;
 async function keepAwake() {
   if (!('wakeLock' in navigator)) return log('這支手機不支援螢幕常亮，請把自動鎖定設成「永不」');
-  if (wake && !wake.released) return;
+  if (waking || (wake && !wake.released)) return;
+  waking = true;
   try {
     wake = await navigator.wakeLock.request('screen');
+    $('tapVoice').hidden = voiced;
     wake.onrelease = () => { if (recording) event('螢幕常亮被系統取消'); };
-  } catch (e) { event('螢幕常亮失敗：' + e.name); }
+  } catch (e) { $('tapVoice').hidden = false; log('螢幕常亮還沒開：' + e.name); }
+  waking = false;
 }
 document.addEventListener('visibilitychange', () => {
   if (!recording) { if (!document.hidden && armed) keepAwake(); return; }

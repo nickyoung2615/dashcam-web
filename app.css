@@ -13,17 +13,21 @@ svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:
 .danger{color:#ff8a82}
 .primary{background:var(--accent);color:#171200;font-weight:600}
 
+/* 從主畫面打開、直放時，iOS 少給一截狀態列的高度，下面會露黑邊；拉高 html 它才給滿 */
+html{min-height:calc(100% + env(safe-area-inset-top))}
+
 /* 錄影頁：鏡頭鋪滿整個螢幕，預覽會裁邊，錄下來的不會 */
 #home{position:fixed;inset:0;overflow:hidden;user-select:none;-webkit-user-select:none}
 #cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #arm{position:absolute;inset:0;width:100%;height:100%;border-radius:0;background:#0b0c0e;color:var(--muted);white-space:normal;padding:0 var(--r) 20px var(--l)}
 /* 畫面上的字直接疊在鏡頭上，靠陰影看清楚，不墊黑底 */
 .tl,.info{position:absolute;pointer-events:none;text-shadow:0 0 3px #000,0 1px 8px rgba(0,0,0,.9)}
-.tl{left:var(--l);top:var(--t)}
+.tl{left:var(--l);right:var(--r);top:var(--t)}
 .rt{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
 #dot{width:11px;height:11px;border-radius:50%;background:#c3c8cd}
 .recording #dot{background:var(--red)}
 #toast,#tapVoice{margin:4px 0 0;font-size:15px}
+#tapVoice{color:#ffd166;font-weight:600}
 .info{left:var(--l);bottom:max(10px,calc(env(safe-area-inset-bottom) - 8px))}
 .sp{display:flex;align-items:baseline;gap:6px}
 .sp b{font-size:56px;line-height:1;font-variant-numeric:tabular-nums}
@@ -43,6 +47,8 @@ svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:
 .ctl #btnRec{background:var(--accent);color:#171200;font-weight:600}
 .recording .ctl #btnRec{background:var(--red);color:#210000}
 @media (orientation:portrait){
+ /* iOS 會把狀態列下面一小截弄糊，字往下讓開 */
+ .tl{top:max(14px,calc(env(safe-area-inset-top) + 32px))}
  .ctl{left:var(--l)}
  .ctl button{flex:1;width:auto;min-width:0}
  .info{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 66px)}
