@@ -164,7 +164,7 @@ function rotate() {
 function event(msg) { if (run && recording) run.events++; log(msg); }
 
 async function startRec() {
-  if (busy || recording || filling) return;
+  if (busy || recording || filling || dualing) return;
   busy = true; $('btnRec').disabled = true;
   // 這幾個授權 iOS 規定要在點擊當下要求，不能先 await 別的
   const motion = askMotion();
@@ -387,7 +387,7 @@ async function reportText() {
   const f = (n, s) => s > 1 ? (n / s).toFixed(1) : '無';
   return ['行車記錄器測試報告 ' + stamp(), navigator.userAgent, '',
     ...(await capList()).map(([k, v]) => k + '：' + v),
-    '空間測試：' + load('fillResult', '還沒測'), '定位誤差：' + (gpsAcc == null ? '沒有資料' : gpsAcc + ' 公尺'), '',
+    '空間測試：' + load('fillResult', '還沒測'), '前後鏡頭同時開：' + load('dualResult', '還沒測'), '定位誤差：' + (gpsAcc == null ? '沒有資料' : gpsAcc + ' 公尺'), '',
     ...ASKS.map(([k, q]) => q + '：' + (ans[k] || '還沒填')), '',
     ...runs.slice(-8).map(r => `[${r.start}] 錄 ${hms(r.sec)}，${r.segs} 段，${gb(r.bytes)}，${r.camera}\n  設定：燒字 ${r.cfg.burn ? '開' : '關'}、聲音 ${r.cfg.audio ? '開' : '關'}、${r.cfg.rate} Mbps\n  每秒張數：亮 ${f(r.onFrames, r.onSec)}、關螢幕 ${f(r.darkFrames, r.darkSec)}、最差一段 ${r.minFps === 999 ? '無' : r.minFps}\n  關螢幕 ${hms(r.darkSec)}，換段最長空 ${r.maxGap} 毫秒，循環刪除 ${r.deleted} 段\n  中斷 ${r.events} 次，碰撞 ${r.impacts} 次，最大 ${r.maxG} G，語音播完 ${r.spoken} 次`),
     '', ...logs.slice(-120)].join('\n');
@@ -404,7 +404,7 @@ $('btnVoice').onclick = () => say('前方五百公尺有測速照相，速限六
 let filling = false;
 $('btnFill').onclick = async () => {
   if (filling) { filling = false; return; }
-  if (recording || busy) { $('fillMsg').textContent = '請先停止錄影。'; return; }
+  if (recording || busy || dualing) { $('fillMsg').textContent = '請先停止錄影。'; return; }
   filling = true; $('btnFill').textContent = '停止測試';
   navigator.storage?.persist?.().catch(() => {});
   const size = 64e6, buf = new Uint8Array(size);
@@ -423,6 +423,40 @@ $('btnFill').onclick = async () => {
   await tx('fill', 'readwrite', t => t.objectStore('fill').clear()).catch(() => {});
   filling = false; $('btnFill').textContent = '測儲存空間上限'; $('fillMsg').textContent = '結果：' + res;
   log('空間測試：' + res); renderCaps(); renderReport();
+};
+
+/* 前後鏡頭同時開：先開後鏡頭、再開前鏡頭，數 6 秒內兩邊各收到幾張。
+   開得起來不算數，iOS 可能只是把第一顆靜音，所以一定要數張數 */
+let dualing = false;
+$('btnDual').onclick = async () => {
+  if (recording || busy || filling || dualing) { $('dualMsg').textContent = '請先停止錄影或其他測試。'; return; }
+  dualing = true; $('btnDual').disabled = true; $('dual').hidden = false;
+  $('dualMsg').textContent = '測試中，請等 10 秒';
+  const open = [], sleep = ms => new Promise(r => setTimeout(r, ms));
+  const start = async (facing, el) => {
+    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: facing }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+    const c = { s, el, n: 0, track: s.getVideoTracks()[0] };
+    open.push(c); el.srcObject = s;
+    const tick = () => { c.n++; if (dualing) el.requestVideoFrameCallback(tick); };
+    el.requestVideoFrameCallback(tick);
+    await Promise.race([el.play(), sleep(3000)]);
+    return c;
+  };
+  let res, step = '後鏡頭';
+  try {
+    const back = await start('environment', $('dualBack')); await sleep(1000);
+    step = '前鏡頭';
+    const front = await start('user', $('dualFront')); await sleep(1000);
+    const b0 = back.n, f0 = front.n; await sleep(6000);
+    const b = (back.n - b0) / 6, f = (front.n - f0) / 6;
+    const st = c => c.track.readyState === 'ended' ? '被關掉' : c.track.muted ? '被暫停' : '開著';
+    res = (b >= 10 && f >= 10 ? '可以' : '不行') + `（後鏡頭每秒 ${b.toFixed(1)} 張、${st(back)}；前鏡頭每秒 ${f.toFixed(1)} 張、${st(front)}）`;
+  } catch (e) { res = `測不出來，${step}打不開（${e.name || e}）`; }
+  dualing = false;
+  open.forEach(c => { c.track.stop(); c.el.srcObject = null; });
+  $('dual').hidden = true; $('btnDual').disabled = false;
+  store('dualResult', res); $('dualMsg').textContent = '結果：' + res;
+  log('前後鏡頭同時開：' + res); renderReport();
 };
 
 /* ---------- 開機 ---------- */
