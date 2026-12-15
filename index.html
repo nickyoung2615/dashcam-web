@@ -21,14 +21,12 @@
   <video id="cam" playsinline muted autoplay></video>
   <canvas id="burn" hidden></canvas>
   <button id="arm">點一下畫面，開始待命</button>
-  <div class="tl"><div class="pill"><i id="dot"></i><span id="recTime">未錄影</span></div><p id="toast" role="status" hidden></p></div>
-  <div class="tr"><button id="btnLock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg><span>鎖住</span></button><button id="btnClips"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" /> <rect x="2" y="6" width="14" height="12" rx="2" /></svg><span>影片</span></button><button id="btnSet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg><span>設定</span></button></div>
-  <div class="dash">
-    <div class="sp"><b id="speed">--</b>km/h</div>
+  <div class="tl"><div class="rt"><i id="dot"></i><span id="recTime">未錄影</span></div><p id="toast" role="status" hidden></p><p id="tapVoice">點一下畫面，開啟語音提醒</p></div>
+  <div class="info">
     <div class="al" id="al"><div class="lim" id="lim" hidden></div><div><b id="alT">等待定位</b><span id="alS"></span></div></div>
-    <button id="btnDark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" /></svg><span>關螢幕</span></button>
-    <button id="btnRec"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" /></svg><span>錄影</span></button>
+    <div class="sp"><b id="speed">--</b>km/h</div>
   </div>
+  <div class="ctl"><button id="btnRec"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" /></svg><span>錄影</span></button><button id="btnDark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" /></svg><span>關螢幕</span></button><button id="btnLock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg><span>鎖住</span></button><button id="btnClips"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" /> <rect x="2" y="6" width="14" height="12" rx="2" /></svg><span>影片</span></button><button id="btnSet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg><span>設定</span></button></div>
 </main>
 
 <section id="pgClips" class="pg" hidden>
@@ -50,7 +48,7 @@
 <label class="r">每段長度<select id="optSeg"><option value="60">1 分鐘</option><option value="180">3 分鐘</option><option value="300">5 分鐘</option></select></label>
 <label class="r">鏡頭<select id="optCam"><option value="environment">前方</option><option value="user">車內</option></select></label></div><div class="grp"><h2>自動</h2><label class="r">車速超過 10 km/h 自動錄<input type="checkbox" id="optAuto"></label>
 <label class="r">停車後自動停止<select id="optStop"><option value="0">不自動</option><option value="3">3 分鐘</option><option value="5">5 分鐘</option><option value="10">10 分鐘</option></select></label>
-<label class="r">錄影時自動關螢幕<select id="optDark"><option value="0">不自動</option><option value="30">30 秒</option><option value="60">1 分鐘</option><option value="180">3 分鐘</option></select></label></div></div><div><div class="grp"><h2>碰撞</h2><label class="r">碰撞鎖檔靈敏度<select id="optG"><option value="0">關閉</option><option value="4">低</option><option value="2.5">中</option><option value="1.5">高</option></select></label></div><div class="grp"><h2>測速提醒</h2><label class="r">語音提醒<input type="checkbox" id="optCams"></label>
+<label class="r">錄影時自動關螢幕<select id="optDark"><option value="0">不自動</option><option value="30">30 秒</option><option value="60">1 分鐘</option><option value="180">3 分鐘</option></select></label></div></div><div><div class="grp"><h2>碰撞</h2><label class="r">碰撞鎖檔<select id="optHit"><option value="0">關閉</option><option value="1">急煞時（不用授權）</option><option value="4">感測，低靈敏</option><option value="2.5">感測，中靈敏</option><option value="1.5">感測，高靈敏</option></select></label><p class="muted">選「感測」連側面擦撞也抓得到，但 iPhone 每次打開都會問一次動作授權。</p></div><div class="grp"><h2>測速提醒</h2><label class="r">語音提醒<input type="checkbox" id="optCams"></label>
 <label class="r">提前多遠提醒<select id="optRange"><option value="300">300 公尺</option><option value="500">500 公尺</option><option value="800">800 公尺</option></select></label>
 <label class="r">超速多少才警告<select id="optTol"><option value="0">0 km/h</option><option value="5">5 km/h</option><option value="10">10 km/h</option></select></label>
 <p class="muted" id="camInfo"></p></div><div class="grp"><h2>影片上的文字</h2><label class="r">日期時間<input type="checkbox" id="optTime"></label>

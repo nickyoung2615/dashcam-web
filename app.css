@@ -16,33 +16,38 @@ svg{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:
 /* 錄影頁：鏡頭鋪滿整個螢幕，預覽會裁邊，錄下來的不會 */
 #home{position:fixed;inset:0;overflow:hidden;user-select:none;-webkit-user-select:none}
 #cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#arm{position:absolute;inset:0;width:100%;height:100%;border-radius:0;background:#0b0c0e;color:var(--muted);white-space:normal;padding:0 var(--r) 110px var(--l)}
-.tl{position:absolute;left:var(--l);top:var(--t);max-width:calc(100% - 400px);pointer-events:none}
-.pill{display:inline-flex;align-items:center;gap:9px;background:var(--glass);border-radius:12px;padding:7px 14px;font-variant-numeric:tabular-nums}
-#dot{width:12px;height:12px;border-radius:50%;background:#8b9299}
+#arm{position:absolute;inset:0;width:100%;height:100%;border-radius:0;background:#0b0c0e;color:var(--muted);white-space:normal;padding:0 var(--r) 20px var(--l)}
+/* 畫面上的字直接疊在鏡頭上，靠陰影看清楚，不墊黑底 */
+.tl,.info{position:absolute;pointer-events:none;text-shadow:0 0 3px #000,0 1px 8px rgba(0,0,0,.9)}
+.tl{left:var(--l);top:var(--t)}
+.rt{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
+#dot{width:11px;height:11px;border-radius:50%;background:#c3c8cd}
 .recording #dot{background:var(--red)}
-#toast{margin:8px 0 0;background:var(--glass);border-radius:12px;padding:7px 14px;font-size:15px;width:fit-content}
-.tr{position:absolute;right:var(--r);top:var(--t);display:flex;gap:10px}
-.tr button{background:var(--glass)}
-.dash{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:18px;min-height:100px;padding:8px var(--r) max(8px,env(safe-area-inset-bottom)) var(--l);background:var(--glass)}
-.sp{display:flex;align-items:baseline;gap:6px;min-width:168px;color:#c6ccd2}
-.sp b{font-size:72px;line-height:1;color:#fff;font-variant-numeric:tabular-nums}
-.al{display:flex;align-items:center;gap:12px;flex:1;min-width:0}
-.al b{display:block;font-size:22px;line-height:1.3;font-variant-numeric:tabular-nums}
-.al span{display:block;color:#c6ccd2;font-size:15px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical}
-.lim{width:60px;height:60px;border-radius:50%;background:#fff;border:7px solid #d8261c;color:#111;font-weight:700;font-size:23px;display:grid;place-items:center;flex:none}
-.warn b,.warn span{color:#ff9088}
-#btnRec{background:var(--accent);color:#171200;font-weight:600}
-.recording #btnRec{background:var(--red);color:#210000}
+#toast,#tapVoice{margin:4px 0 0;font-size:15px}
+.info{left:var(--l);bottom:max(10px,calc(env(safe-area-inset-bottom) - 8px))}
+.sp{display:flex;align-items:baseline;gap:6px}
+.sp b{font-size:56px;line-height:1;font-variant-numeric:tabular-nums}
+.al{display:flex;align-items:center;gap:11px;width:fit-content;margin-bottom:6px;font-size:15px}
+.al b{font-weight:400}
+.al span{display:block}
+.al.hit{background:var(--glass);border-radius:14px;padding:8px 16px 8px 8px;text-shadow:none}
+.al.hit b{display:block;font-size:21px;line-height:1.3;font-weight:700;font-variant-numeric:tabular-nums}
+.al.hit span{color:#c6ccd2;max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.al.warn{background:#c3271d}.al.warn span{color:#fff}
+.lim{width:54px;height:54px;border-radius:50%;background:#fff;border:6px solid #d8261c;color:#111;font-weight:700;font-size:21px;display:grid;place-items:center;flex:none}
+/* 錄影 5 秒沒碰就收起來，點畫面再出現 */
+.ctl{position:absolute;right:var(--r);bottom:max(12px,calc(env(safe-area-inset-bottom) - 6px));display:flex;gap:8px;transition:opacity .2s ease-out,visibility .2s}
+.ctl button{flex-direction:column;gap:1px;width:62px;min-height:54px;padding:5px 2px;font-size:13px;line-height:1.3;background:rgba(10,12,14,.6)}
+.ctl svg{width:22px;height:22px}
+.quiet .ctl{opacity:0;visibility:hidden}
+.ctl #btnRec{background:var(--accent);color:#171200;font-weight:600}
+.recording .ctl #btnRec{background:var(--red);color:#210000}
 @media (orientation:portrait){
- .tl{max-width:calc(100% - 150px)}
- .tr{flex-direction:column}
- .dash{flex-wrap:wrap;gap:12px;padding-top:16px}
- .al{flex:1 1 100%;order:-1;min-height:62px}
- .sp{flex:1 1 100%}
- .dash button{flex:1}
- #arm{padding-bottom:260px}
+ .ctl{left:var(--l)}
+ .ctl button{flex:1;width:auto;min-width:0}
+ .info{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 66px)}
 }
+@media (prefers-reduced-motion:reduce){.ctl{transition:none}}
 /* 純黑＝OLED 像素不發光。不能用真的鎖屏，鎖屏時 iOS 會停掉鏡頭 */
 #dark{position:fixed;inset:0;width:100%;height:100%;background:#000;border-radius:0;z-index:10}
 #dark span{color:#777;animation:fade 1s 2.5s forwards}

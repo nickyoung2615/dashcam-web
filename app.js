@@ -10,7 +10,7 @@ const stamp = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-$
 /* ---------- 設定與紀錄（都只存在這支手機） ---------- */
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-const DEF = { res: 1080, q: 2, audio: false, seg: 60, cam: 'environment', auto: true, stop: 5, dark: 0, g: 2.5, cams: true, range: 500, tol: 5, time: true, speed: true, pos: false, max: 8 };
+const DEF = { res: 1080, q: 2, audio: false, seg: 60, cam: 'environment', auto: true, stop: 5, dark: 0, hit: 1, cams: true, range: 500, tol: 5, time: true, speed: true, pos: false, max: 8 };
 const opt = { ...DEF };
 const saved = load('opt', {});
 for (const key in DEF) {
@@ -266,7 +266,7 @@ async function standby() {
   if (busy || recording) return;
   busy = true;
   const motion = askMotion();
-  if (!armed) say(opt.auto ? '開始待命' : '準備好了');
+  if (!armed && voiced) say(opt.auto ? '開始待命' : '準備好了');
   watchGPS();
   cfg = { ...opt, audio: opt.audio, burn: false };
   try { await motion; await openCamera(); armed = true; keepAwake(); }
@@ -277,6 +277,7 @@ async function standby() {
 }
 $('arm').onclick = standby;
 function autoTick() {
+  document.body.classList.toggle('quiet', recording && Date.now() - touchedAt > 5000);
   if (document.hidden || busy) return;
   fastN = kmh != null && kmh > 10 ? fastN + 1 : 0;
   if (!recording) {
@@ -290,7 +291,10 @@ function autoTick() {
   if (opt.dark && $('dark').hidden && Date.now() - touchedAt > opt.dark * 1000 && !document.querySelector('.pg:not([hidden])')) goDark();
 }
 setInterval(autoTick, 1000);
-addEventListener('pointerdown', () => { touchedAt = Date.now(); }, true);
+addEventListener('pointerdown', () => { touchedAt = Date.now(); document.body.classList.remove('quiet'); }, true);
+// iOS 要點過一次畫面才肯出聲，第一次點任何地方就順便打開語音
+let voiced = false;
+addEventListener('click', () => { if (!voiced) { voiced = true; $('tapVoice').hidden = true; if (armed || stream) say('語音已開啟'); } }, true);
 
 function saveRun() { runs = runs.filter(r => r.id !== run.id).concat(run).slice(-20); store('runs', runs); }
 
@@ -363,6 +367,7 @@ function onFix(c) {
   gpsAt = now; gpsAcc = Math.round(c.accuracy);
   track = track.filter(t => now - t[0] < 12000).concat([[now, c.latitude, c.longitude]]);
   let v = c.speed == null || c.speed < 0 ? null : c.speed * 3.6;
+  if (v != null && c.accuracy < 30) brakeCheck(v, now);
   if (v == null && now - track[0][0] >= 5000 && c.accuracy < 50) {   // 停著時 iPhone 常常不給車速，用位移推算
     const [d] = distBear(track[0][1], track[0][2], c.latitude, c.longitude);
     v = d < Math.max(15, c.accuracy) ? 0 : d / (now - track[0][0]) * 3600;
@@ -375,9 +380,10 @@ function onFix(c) {
 }
 function showAlert(h) {
   $('al').classList.toggle('warn', !!h?.warn);
+  $('al').classList.toggle('hit', !!h);
   $('lim').hidden = !h?.limit;
   if (!h) {
-    $('alT').textContent = !gpsAt ? '等待定位' : kmh == null ? '定位訊號弱' : !opt.cams ? '測速提醒已關閉' : camData ? '前方沒有測速照相' : '測速資料還沒下載';
+    $('alT').textContent = !gpsAt ? '等待定位' : kmh == null ? '定位訊號弱' : !opt.cams ? '' : camData ? '' : '測速資料還沒下載';
     $('alS').textContent = ''; return;
   }
   $('lim').textContent = h.limit;
@@ -402,7 +408,7 @@ loadCams(); addEventListener('online', loadCams); setInterval(loadCams, 6 * 3600
 
 let motionOn = false, lastHit = 0;
 async function askMotion() {
-  if (motionOn || !window.DeviceMotionEvent) return;
+  if (motionOn || opt.hit <= 1 || !window.DeviceMotionEvent) return;
   try {
     const p = DeviceMotionEvent.requestPermission ? await DeviceMotionEvent.requestPermission() : 'granted';
     if (p !== 'granted') return log('沒有動作感測權限，碰撞鎖檔不會作用');
@@ -414,9 +420,20 @@ function onMotion(e) {
   if (!recording || !run || !a || a.x == null) return;
   const g = Math.hypot(a.x, a.y, a.z) / 9.81;
   if (g > run.maxG) run.maxG = +g.toFixed(2);
-  if (cfg.g && g >= cfg.g && Date.now() - lastHit > 10000) {
+  if (cfg.hit > 1 && g >= cfg.hit && Date.now() - lastHit > 10000) {
     lastHit = Date.now(); run.impacts++;
     lockCurrent(`碰撞 ${g.toFixed(1)} G，已鎖住這段`); say('偵測到碰撞，影片已鎖住');
+  }
+}
+// 免授權的替代：GPS 車速 2.5 秒內掉 30 km/h 以上（約 0.4 G 以上的急煞）
+let speeds = [];
+function brakeCheck(v, now) {
+  speeds = speeds.filter(x => now - x[0] <= 2500);
+  const drop = Math.max(0, ...speeds.map(x => x[1])) - v;
+  speeds.push([now, v]);
+  if (recording && cfg.hit === 1 && drop >= 30 && now - lastHit > 10000) {
+    lastHit = now; run.impacts++;
+    lockCurrent(`急煞，車速瞬間少了 ${Math.round(drop)} km/h，已鎖住這段`); say('偵測到急煞，影片已鎖住');
   }
 }
 function lockCurrent(msg) {
@@ -596,6 +613,8 @@ document.querySelectorAll('.close').forEach(b => b.onclick = () => {
   if (b.id === 'pClose') { $('player').pause(); $('player').removeAttribute('src'); $('player').load(); }
 });
 showArm();
+// 不必問動作授權時，打開就直接待命，不用先點
+if (opt.auto && opt.hit <= 1) standby();
 (async () => {
   window.speechSynthesis?.getVoices();
   tx('fill', 'readwrite', t => t.objectStore('fill').clear()).catch(() => {});
