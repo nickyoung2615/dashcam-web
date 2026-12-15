@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>行車記錄器 測試版</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self' blob:; img-src 'self' blob:; object-src 'none'; base-uri 'none'">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="行車記錄器">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main>
+  <section id="tab-rec" class="tab">
+    <div class="stage">
+      <video id="cam" playsinline muted autoplay></video>
+      <canvas id="burn" hidden></canvas>
+      <p id="stageMsg">按「開始錄影」打開鏡頭</p>
+      <div class="status"><span id="dot"></span><span id="recTime">未錄影</span></div>
+      <div class="speed"><b id="speed">--</b><small>km/h</small></div>
+    </div>
+    <div class="controls">
+      <button id="btnRec" class="primary">開始錄影</button>
+      <button id="btnDark">關螢幕</button>
+      <button id="btnLock">鎖住這段</button>
+      <p id="live" role="status"></p>
+    </div>
+  </section>
+
+  <section id="tab-clips" class="tab" hidden>
+    <h1>影片</h1>
+    <p id="clipSum" class="muted"></p>
+    <video id="player" controls playsinline hidden></video>
+    <button id="btnSave" hidden>存到照片</button>
+    <ul id="clips"></ul>
+  </section>
+
+  <section id="tab-check" class="tab" hidden>
+    <h1>檢查</h1>
+    <h2>這支手機</h2>
+    <dl id="caps"></dl>
+    <h2>單項測試</h2>
+    <div class="row"><button id="btnVoice">播一句語音</button><button id="btnFill">測儲存空間上限</button></div>
+    <p id="fillMsg" class="muted" role="status">會寫入測試資料到 8 GB 或寫不進去為止，結束後自動刪除。不要在錄影時做。</p>
+    <h2>你的觀察</h2>
+    <div id="asks"></div>
+    <h2>錄影設定</h2>
+    <p class="muted">錄影中改的設定，下次開始錄影才生效。</p>
+    <label>時間與車速燒進畫面<input type="checkbox" id="optBurn"></label>
+    <label>錄下車內聲音<input type="checkbox" id="optAudio"></label>
+    <label>錄影中每 2 分鐘播一次語音<input type="checkbox" id="optTalk"></label>
+    <label>每段長度<select id="optSeg"><option value="60">1 分鐘</option><option value="180">3 分鐘</option></select></label>
+    <label>畫質<select id="optRate"><option value="5">省空間（5 Mbps）</option><option value="8">一般（8 Mbps）</option><option value="12">較清楚（12 Mbps）</option></select></label>
+    <label>影片最多佔用<select id="optMax"><option value="1">1 GB</option><option value="4">4 GB</option><option value="8">8 GB</option><option value="16">16 GB</option></select></label>
+    <label>碰撞靈敏度<select id="optG"><option value="1.5">高（1.5 G）</option><option value="2.5">中（2.5 G）</option><option value="4">低（4 G）</option></select></label>
+    <h2>測試報告</h2>
+    <p class="muted">不含位置座標，也不會自動傳出去。</p>
+    <div class="row"><button id="btnShare" class="primary">分享報告</button><button id="btnClearLog">清除紀錄</button></div>
+    <pre id="report"></pre>
+  </section>
+</main>
+<nav>
+  <button data-tab="rec" aria-current="page">錄影</button>
+  <button data-tab="clips">影片</button>
+  <button data-tab="check">檢查</button>
+</nav>
+<button id="dark" hidden aria-label="點一下亮螢幕"><span>錄影繼續中，點一下就會亮</span></button>
+<script src="app.js"></script>
+</body>
+</html>

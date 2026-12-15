@@ -1,0 +1,57 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{--line:#34383d;--muted:#a6adb5;--panel:#191c1f;--accent:#f2b632;--red:#ff5147}
+html,body{margin:0;height:100%;background:#000;color:#f3f4f5;font:17px/1.5 -apple-system,"PingFang TC",sans-serif;-webkit-text-size-adjust:100%}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+main{flex:1;min-height:0;display:flex}
+.tab{flex:1;min-width:0;overflow:auto;padding:16px}
+#tab-rec{display:flex;flex-direction:column;gap:12px;padding:0}
+.stage{position:relative;flex:1;min-height:0;background:#0b0c0d;overflow:hidden}
+.stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#stageMsg{position:absolute;inset:0;margin:auto;height:1.5em;text-align:center;color:var(--muted)}
+.status,.speed{position:absolute;background:rgba(0,0,0,.65);border-radius:8px;padding:4px 12px;font-variant-numeric:tabular-nums}
+.status{left:12px;top:12px}
+.speed{right:12px;bottom:12px}
+.speed b{font-size:40px;line-height:1.1;margin-right:6px}
+#dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:#70767d;margin-right:8px}
+.recording #dot{background:var(--red)}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 12px 12px}
+#btnRec{grid-column:1/-1}
+#live{grid-column:1/-1;margin:0;color:var(--muted);font-size:15px;min-height:1.5em}
+button,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:52px;padding:8px 16px;touch-action:manipulation}
+button:active{background:#2a2e33}
+button:disabled{opacity:.45}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.primary{background:var(--accent);border-color:var(--accent);color:#171200;font-weight:600}
+.primary:active{background:#d79d1c}
+.recording #btnRec{background:var(--red);border-color:var(--red);color:#210000}
+nav{display:flex;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;border-radius:0;background:none;color:var(--muted)}
+nav button[aria-current]{color:var(--accent);font-weight:600}
+h1{font-size:26px;margin:0 0 8px}
+h2{font-size:18px;margin:28px 0 8px}
+.muted{color:var(--muted);font-size:15px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}
+dt{color:var(--muted);white-space:nowrap}dd{margin:0;text-align:right;overflow-wrap:anywhere}
+label{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:56px;border-bottom:1px solid var(--line)}
+input[type=checkbox]{width:28px;height:28px;accent-color:var(--accent);flex:none}
+select{max-width:60%}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 ui-monospace,monospace;color:var(--muted)}
+#player{width:100%;max-height:50vh;background:#111}
+#clips{list-style:none;padding:0;margin:16px 0}
+#clips li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+#clips li>div{flex:1 1 100%}
+#clips small{display:block;color:var(--muted)}
+#asks>div{padding:8px 0}
+#asks button[aria-pressed=true]{background:var(--accent);color:#171200}
+/* 純黑＝OLED 像素不發光。不能用真的鎖屏，鎖屏時 iOS 會停掉鏡頭 */
+#dark{position:fixed;inset:0;width:100%;height:100%;background:#000;border:0;border-radius:0;z-index:10}
+#dark:active{background:#000}
+#dark span{color:#777;animation:fade 1s 2.5s forwards}
+@keyframes fade{to{opacity:0}}
+@media (orientation:landscape) and (max-height:520px){
+ #tab-rec{flex-direction:row;gap:0}
+ .controls{width:190px;grid-template-columns:1fr;align-content:center;overflow:auto;padding:12px}
+ nav button{min-height:44px}
+}
