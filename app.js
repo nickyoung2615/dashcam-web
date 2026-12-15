@@ -10,20 +10,34 @@ const stamp = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-$
 /* ---------- 設定與紀錄（都只存在這支手機） ---------- */
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-const opt = Object.assign({ burn: true, audio: false, talk: true, seg: 60, rate: 8, max: 4, g: 2.5 }, load('opt', {}));
-for (const [id, key] of [['optBurn', 'burn'], ['optAudio', 'audio'], ['optTalk', 'talk'], ['optSeg', 'seg'], ['optRate', 'rate'], ['optMax', 'max'], ['optG', 'g']]) {
-  const el = $(id), box = el.type === 'checkbox';
+const DEF = { res: 1080, q: 2, audio: false, seg: 60, cam: 'environment', auto: true, stop: 5, dark: 0, g: 2.5, cams: true, range: 500, tol: 5, time: true, speed: true, pos: false, max: 8 };
+const opt = { ...DEF };
+const saved = load('opt', {});
+for (const key in DEF) {
+  const el = $('opt' + key[0].toUpperCase() + key.slice(1)), box = el.type === 'checkbox';
+  const read = () => box ? el.checked : typeof DEF[key] === 'number' ? +el.value : el.value;
+  const ok = key in saved && (box ? typeof saved[key] === 'boolean' : [...el.options].some(o => o.value === String(saved[key])));
+  if (ok) opt[key] = saved[key];
   box ? el.checked = opt[key] : el.value = String(opt[key]);
-  el.onchange = () => { opt[key] = box ? el.checked : +el.value; store('opt', opt); };
+  el.onchange = () => {
+    opt[key] = read(); store('opt', opt);
+    if (key === 'cam' && stream && !recording) standby();
+    if (key === 'max') trim(opt.max * GB).then(showUsed);
+    if (key === 'auto') showArm();
+  };
 }
+// 每秒幾百萬位元：解析度 × 畫質
+const RATES = { 1080: [5, 8, 12], 720: [3, 5, 8] };
 let logs = load('log', []);
 let runs = load('runs', []);
+let toastT;
 function log(msg) {
   logs.push(stamp() + ' ' + msg);
   logs = logs.slice(-400);
   store('log', logs);
-  $('live').textContent = msg;
-  if (!$('tab-check').hidden) renderReport();
+  $('toast').textContent = msg; $('toast').hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; }, 5000);
+  if (!$('pgCheck').hidden) renderReport();
 }
 addEventListener('error', e => log('程式錯誤：' + e.message));
 addEventListener('unhandledrejection', e => log('程式錯誤：' + (e.reason?.message || e.reason)));
@@ -88,7 +102,7 @@ async function openCamera() {
   stream?.getTracks().forEach(t => t.stop());
   stream = await navigator.mediaDevices.getUserMedia({
     audio: cfg.audio,
-    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } },
+    video: { facingMode: { ideal: cfg.cam }, width: { ideal: cfg.res * 16 / 9 }, height: { ideal: cfg.res }, frameRate: { ideal: 30, max: 30 } },
   });
   const v = stream.getVideoTracks()[0];
   v.onmute = () => event('鏡頭被系統暫停');
@@ -96,36 +110,54 @@ async function openCamera() {
   v.onended = () => event('鏡頭被系統關閉');
   cam.srcObject = stream;
   await cam.play();
-  $('stageMsg').hidden = true;
+  showArm();
+  if (!run) return;   // 待命時只看畫面
   const s = v.getSettings();
   run.camera = `${s.width}x${s.height} ${Math.round(s.frameRate || 0)}fps`;
   if (cfg.burn) {
-    burn.width = 1920; burn.height = 1080; draw();
+    sizeBurn(); draw();
     out = burn.captureStream(30);
     stream.getAudioTracks().forEach(t => out.addTrack(t));
   } else out = stream;
 }
+// 直放就錄直的，橫放就錄橫的；只在換段時改，錄到一半改尺寸檔案會壞
+const upright = () => cam.videoHeight > cam.videoWidth;
+function sizeBurn() {
+  const long = Math.round(cfg.res * 16 / 9), up = upright();
+  burn.width = up ? cfg.res : long; burn.height = up ? long : cfg.res;
+}
+let posText = '';
 function draw() {
-  const w = cam.videoWidth, h = cam.videoHeight;
+  const w = cam.videoWidth, h = cam.videoHeight, W = burn.width, H = burn.height;
   if (!w) return;
-  const k = Math.min(1920 / w, 1080 / h), dw = w * k, dh = h * k;
-  if (dw < 1919 || dh < 1079) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 1920, 1080); }
-  ctx.drawImage(cam, (1920 - dw) / 2, (1080 - dh) / 2, dw, dh);
-  const text = stamp() + '   ' + (kmh == null ? '-- km/h' : kmh + ' km/h');
-  ctx.font = '600 40px -apple-system, sans-serif';
-  ctx.lineWidth = 7; ctx.strokeStyle = '#000'; ctx.fillStyle = '#fff';
-  ctx.strokeText(text, 36, 1044); ctx.fillText(text, 36, 1044);
+  const k = Math.min(W / w, H / h), dw = w * k, dh = h * k;
+  if (dw < W - 1 || dh < H - 1) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); }
+  ctx.drawImage(cam, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  const u = cfg.res / 1080;
+  ctx.font = `600 ${40 * u}px -apple-system, sans-serif`;
+  ctx.lineWidth = 7 * u; ctx.strokeStyle = '#000'; ctx.fillStyle = '#fff';
+  const text = [cfg.time && stamp(), cfg.speed && (kmh ?? '--') + ' km/h', cfg.pos && posText].filter(Boolean);
+  const lines = W < H ? text.reverse() : [text.join('   ')];   // 直放太窄，一項一行
+  lines.forEach((t, i) => { const y = H - (36 + i * 52) * u; ctx.strokeText(t, 36 * u, y); ctx.fillText(t, 36 * u, y); });
 }
 function onFrame() {
-  if (stream) { frames++; if (cfg?.burn && recording) draw(); }
+  if (stream) { frames++; if (recording && cfg.burn) draw(); }
   cam.requestVideoFrameCallback(onFrame);
 }
 if (cam.requestVideoFrameCallback) cam.requestVideoFrameCallback(onFrame);
 
+const tc = document.createElement('canvas');
+function thumb() {
+  const w = cam.videoWidth, h = cam.videoHeight, k = Math.min(192 / w, 192 / h);
+  if (!w) return '';
+  tc.width = w * k; tc.height = h * k;
+  tc.getContext('2d').drawImage(cam, 0, 0, tc.width, tc.height);
+  return tc.toDataURL('image/jpeg', .6);
+}
 function startSegment() {
   const mime = MIMES.find(m => MediaRecorder.isTypeSupported(m)) || '';
   const rec = new MediaRecorder(out, { ...(mime && { mimeType: mime }), videoBitsPerSecond: cfg.rate * 1e6 });
-  const seg = { id: Date.now(), end: 0, bytes: 0, locked: false, mime: (rec.mimeType || mime).split(';')[0], run: run.id };
+  const seg = { id: Date.now(), end: 0, bytes: 0, locked: false, mime: (rec.mimeType || mime).split(';')[0], run: run.id, thumb: thumb() };
   const me = { rec, seg, f0: frames, t0: performance.now() };
   let i = 0;
   rec.ondataavailable = e => {
@@ -161,50 +193,105 @@ function rotate() {
   cur = startSegment();
   cur.rec.onstart = () => { run.maxGap = Math.max(run.maxGap, Math.round(performance.now() - t)); };
 }
+// 手機橫直轉了：舊的那段完整收尾之後才能改尺寸，不然檔案會壞
+async function turn() {
+  busy = true;
+  const c = cur;
+  if (c.rec.state !== 'inactive') c.rec.stop();
+  await Promise.race([c.done, new Promise(r => setTimeout(r, 4000))]);
+  out.getVideoTracks().forEach(t => t.stop());
+  sizeBurn(); draw();
+  out = burn.captureStream(30);
+  stream.getAudioTracks().forEach(t => out.addTrack(t));
+  cur = startSegment();
+  busy = false;
+}
 function event(msg) { if (run && recording) run.events++; log(msg); }
 
-async function startRec() {
-  if (busy || recording || filling || dualing) return;
-  busy = true; $('btnRec').disabled = true;
-  // 這幾個授權 iOS 規定要在點擊當下要求，不能先 await 別的
+async function startRec(auto) {
+  if (busy || recording || filling) return;
+  busy = true; $('btnRec').disabled = true; clearTimeout(standbyT);
+  // 動作感測 iOS 規定要在點擊當下要求，不能先 await 別的
   const motion = askMotion();
-  say('開始錄影');
+  say(auto ? '開始自動錄影' : '開始錄影');
   navigator.storage?.persist?.().then(renderCaps).catch(() => {});
-  cfg = { ...opt };
-  run = { id: Date.now(), start: stamp(), sec: 0, segs: 0, bytes: 0, minFps: 999, maxGap: 0, deleted: 0, events: 0, impacts: 0, maxG: 0, onSec: 0, onFrames: 0, darkSec: 0, darkFrames: 0, spoken: 0, camera: '', cfg };
+  cfg = { ...opt, rate: RATES[opt.res][opt.q - 1], burn: opt.time || opt.speed || opt.pos };
+  run = { id: Date.now(), start: stamp(), auto: !!auto, sec: 0, segs: 0, bytes: 0, minFps: 999, maxGap: 0, deleted: 0, events: 0, impacts: 0, maxG: 0, onSec: 0, onFrames: 0, darkSec: 0, darkFrames: 0, spoken: 0, alerts: 0, camera: '', cfg };
   try {
     await motion; watchGPS();
     await openCamera();
     cur = startSegment();
-    recording = true; stalled = 0; lastFrames = frames; t0 = lastTick = performance.now(); fails = 0;
+    recording = true; moved = !!auto; stillAt = Date.now(); touchedAt = Date.now(); stalled = 0; lastFrames = frames; t0 = lastTick = performance.now(); fails = 0;
     document.body.classList.add('recording');
-    $('btnRec').textContent = '停止錄影';
+    recBtn();
     await keepAwake();
-    log('開始錄影 ' + run.camera);
+    log((auto ? '自動開始錄影 ' : '開始錄影 ') + run.camera);
   } catch (e) {
     closeCamera(); run = null; cur = null;
     log(e.name === 'NotAllowedError' ? '沒有鏡頭權限，請到「設定」允許這個網頁使用相機' : '無法開始錄影：' + (e.message || e.name));
   }
-  busy = false; $('btnRec').disabled = false;
+  busy = false; $('btnRec').disabled = false; showArm();
 }
-async function stopRec() {
+async function stopRec(auto) {
   if (busy || !recording) return;
-  busy = true; recording = false; lightUp();
+  busy = true; recording = false;
+  // 自己按停止的，3 分鐘內不要又自動錄起來
+  if (!auto) holdUntil = Date.now() + 180000;
   const c = cur;
   if (c.rec.state !== 'inactive') c.rec.stop();
   await Promise.race([c.done, new Promise(r => setTimeout(r, 8000))]);
   closeCamera();
-  wake?.release().catch(() => {}); wake = null;
   saveRun(); cur = null;
   document.body.classList.remove('recording');
-  $('btnRec').textContent = '開始錄影'; $('recTime').textContent = '未錄影';
-  log('停止錄影，共 ' + hms(run.sec)); run = null; busy = false;
+  recBtn(); $('recTime').textContent = '未錄影';
+  log((auto ? '停車，自動停止錄影，共 ' : '停止錄影，共 ') + hms(run.sec)); run = null; busy = false; showArm();
 }
 function closeCamera() {
   stream?.getTracks().forEach(t => { t.onended = t.onmute = null; t.stop(); });
   stream = out = null; cam.srcObject = null;
-  $('stageMsg').hidden = false;
 }
+function recBtn() {
+  $('btnRec').replaceChildren($(recording ? 'icSquare' : 'icCircle').content.cloneNode(true), Object.assign(document.createElement('span'), { textContent: recording ? '停止' : '錄影' }));
+}
+
+/* ---------- 待命與自動錄影 ----------
+   iOS 的鏡頭、動作感測、語音都要先有一次點擊。待命那一下把授權全部要完，
+   開車時自動開始就不會跳出詢問視窗。鏡頭亮 1 分鐘讓人對好角度，之後關掉省電。 */
+let armed = false, holdUntil = 0, fastN = 0, moved = false, stillAt = 0, touchedAt = 0, standbyT;
+function showArm() {
+  $('arm').hidden = recording || !!stream;
+  $('arm').textContent = armed && opt.auto ? '待命中，車速超過 10 km/h 自動錄影。點一下看鏡頭畫面' : opt.auto ? '點一下畫面，開始待命' : '點一下看鏡頭畫面';
+}
+async function standby() {
+  if (busy || recording) return;
+  busy = true;
+  const motion = askMotion();
+  if (!armed) say(opt.auto ? '開始待命' : '準備好了');
+  watchGPS();
+  cfg = { ...opt, audio: opt.audio, burn: false };
+  try { await motion; await openCamera(); armed = true; keepAwake(); }
+  catch (e) { closeCamera(); log(e.name === 'NotAllowedError' ? '沒有鏡頭權限，請到「設定」允許這個網頁使用相機' : '鏡頭打不開：' + (e.message || e.name)); }
+  busy = false; showArm();
+  clearTimeout(standbyT);
+  standbyT = setTimeout(() => { if (!recording && !busy) { closeCamera(); showArm(); } }, 60000);
+}
+$('arm').onclick = standby;
+function autoTick() {
+  if (document.hidden || busy) return;
+  fastN = kmh != null && kmh > 10 ? fastN + 1 : 0;
+  if (!recording) {
+    if (armed && opt.auto && fastN >= 3 && Date.now() > holdUntil && $('pgSet').hidden && $('pgPlay').hidden) startRec(true);
+    return;
+  }
+  if (kmh != null && kmh > 10) moved = true;
+  // 隧道裡收不到定位不算停車；連續 20 分鐘沒訊號才算
+  if (kmh == null ? Date.now() - gpsAt < 1200000 : kmh > 3) stillAt = Date.now();
+  if (opt.stop && moved && Date.now() - stillAt > opt.stop * 60000) stopRec(true);
+  if (opt.dark && $('dark').hidden && Date.now() - touchedAt > opt.dark * 1000 && !document.querySelector('.pg:not([hidden])')) goDark();
+}
+setInterval(autoTick, 1000);
+addEventListener('pointerdown', () => { touchedAt = Date.now(); }, true);
+
 function saveRun() { runs = runs.filter(r => r.id !== run.id).concat(run).slice(-20); store('runs', runs); }
 
 // 鏡頭被系統收走之後重新打開
@@ -220,7 +307,7 @@ async function recover() {
   busy = false;
 }
 
-let t0 = 0, lastTick = 0, lastTalk = 0;
+let t0 = 0, lastTick = 0;
 setInterval(() => {
   if (!recording) return;
   const now = performance.now(), dt = (now - lastTick) / 1000, df = frames - lastFrames;
@@ -234,9 +321,8 @@ setInterval(() => {
   if (stalled === 5) event('畫面停住 5 秒');
   if (stalled >= 5 && stalled % 10 === 5) recover();
   if (!busy && cur.rec.state === 'inactive') recover();
+  else if (!busy && cfg.burn && now - cur.t0 > 3000 && cam.videoWidth && upright() !== burn.height > burn.width) turn();
   else if (!busy && now - cur.t0 >= cfg.seg * 1000) rotate();
-  if (cfg.talk && run.sec - lastTalk >= 120) { lastTalk = run.sec; say('測試，前方五百公尺有測速照相'); }
-  if (run.sec < lastTalk) lastTalk = 0;
   if (run.sec % 10 === 0) saveRun();
 }, 1000);
 
@@ -251,30 +337,68 @@ async function keepAwake() {
   } catch (e) { event('螢幕常亮失敗：' + e.name); }
 }
 document.addEventListener('visibilitychange', () => {
-  if (!recording) return;
+  if (!recording) { if (!document.hidden && armed) keepAwake(); return; }
   if (document.hidden) { event('離開畫面（切換 App 或鎖屏）'); saveRun(); return; }
   log('回到畫面'); keepAwake();
   const v = stream?.getVideoTracks()[0];
   setTimeout(() => { if (recording && (!v || v.readyState === 'ended' || v.muted)) recover(); }, 2000);
 });
-function lightUp() { $('dark').hidden = true; }
-$('btnDark').onclick = () => { $('dark').hidden = false; };
+function lightUp() { $('dark').hidden = true; touchedAt = Date.now(); }
+function goDark() { $('dark').hidden = false; }
+$('btnDark').onclick = goDark;
 $('dark').onclick = lightUp;
 
 /* ---------- GPS、碰撞、語音 ---------- */
-let kmh = null, gpsOn = false, gpsAt = 0, gpsAcc = null;
+let kmh = null, gpsOn = false, gpsAt = 0, gpsAcc = null, track = [];
 function watchGPS() {
   if (gpsOn || !navigator.geolocation) return;
   gpsOn = true;
-  navigator.geolocation.watchPosition(p => {
-    const s = p.coords.speed;
-    kmh = s == null || s < 0 ? null : Math.round(s * 3.6);
-    gpsAt = Date.now(); gpsAcc = Math.round(p.coords.accuracy);
-    $('speed').textContent = kmh ?? '--';
-  }, e => { log('定位失敗：' + ['', '沒有權限', '收不到訊號', '逾時'][e.code]); if (e.code === 1) gpsOn = false; },
-  { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+  navigator.geolocation.watchPosition(p => onFix(p.coords), e => {
+    log('定位失敗：' + ['', '沒有權限', '收不到訊號', '逾時'][e.code]);
+    if (e.code === 1) { gpsOn = false; $('alT').textContent = '沒有定位權限'; $('alS').textContent = '車速與測速提醒不會作用'; }
+  }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
 }
-setInterval(() => { if (gpsAt && Date.now() - gpsAt > 10000) { kmh = null; $('speed').textContent = '--'; } }, 2000);
+function onFix(c) {
+  const now = Date.now();
+  gpsAt = now; gpsAcc = Math.round(c.accuracy);
+  track = track.filter(t => now - t[0] < 12000).concat([[now, c.latitude, c.longitude]]);
+  let v = c.speed == null || c.speed < 0 ? null : c.speed * 3.6;
+  if (v == null && now - track[0][0] >= 5000 && c.accuracy < 50) {   // 停著時 iPhone 常常不給車速，用位移推算
+    const [d] = distBear(track[0][1], track[0][2], c.latitude, c.longitude);
+    v = d < Math.max(15, c.accuracy) ? 0 : d / (now - track[0][0]) * 3600;
+  }
+  kmh = v == null ? null : Math.round(v);
+  posText = c.latitude.toFixed(5) + ', ' + c.longitude.toFixed(5);
+  $('speed').textContent = kmh ?? '--';
+  const hit = camData && opt.cams ? alerts.update({ lat: c.latitude, lon: c.longitude, acc: c.accuracy, kmh, heading: c.heading }, opt) : null;
+  showAlert(hit);
+}
+function showAlert(h) {
+  $('al').classList.toggle('warn', !!h?.warn);
+  $('lim').hidden = !h?.limit;
+  if (!h) {
+    $('alT').textContent = !gpsAt ? '等待定位' : kmh == null ? '定位訊號弱' : !opt.cams ? '測速提醒已關閉' : camData ? '前方沒有測速照相' : '測速資料還沒下載';
+    $('alS').textContent = ''; return;
+  }
+  $('lim').textContent = h.limit;
+  const m = Math.max(0, Math.round(h.dist / 10) * 10);
+  $('alT').textContent = `${m} 公尺後${cam4(h.cam)}`;
+  $('alS').textContent = h.over ? `目前超速 ${h.over} km/h` : h.cam[5];
+}
+setInterval(() => { if (gpsAt && Date.now() - gpsAt > 10000 && kmh != null) { kmh = null; $('speed').textContent = '--'; posText = ''; showAlert(null); } }, 2000);
+
+/* 測速資料：每天由 GitHub 轉存一次，離線時用上次那份 */
+let camData = null;
+const alerts = new SpeedAlerts(t => { if (run) run.alerts++; say(t); });
+async function loadCams() {
+  try {
+    const d = await (await fetch('cameras.json')).json();
+    if (!camData || d.date !== camData.date) { camData = d; alerts.load(d.cams); }
+  } catch { if (!camData) log('測速資料下載失敗，連上網路後會再試'); }
+  const old = camData && (Date.now() - new Date(camData.date)) / 864e5 > 14;
+  $('camInfo').textContent = camData ? `資料日期 ${camData.date}，共 ${camData.cams.length.toLocaleString()} 處固定測速。${old ? '已經超過 14 天沒更新，請讓手機連上網路。' : ''}來源：${camData.source}。只供提醒，請以現場標誌為準。` : '還沒有測速資料，請連上網路。';
+}
+loadCams(); addEventListener('online', loadCams); setInterval(loadCams, 6 * 3600e3);
 
 let motionOn = false, lastHit = 0;
 async function askMotion() {
@@ -290,7 +414,7 @@ function onMotion(e) {
   if (!recording || !run || !a || a.x == null) return;
   const g = Math.hypot(a.x, a.y, a.z) / 9.81;
   if (g > run.maxG) run.maxG = +g.toFixed(2);
-  if (g >= cfg.g && Date.now() - lastHit > 10000) {
+  if (cfg.g && g >= cfg.g && Date.now() - lastHit > 10000) {
     lastHit = Date.now(); run.impacts++;
     lockCurrent(`碰撞 ${g.toFixed(1)} G，已鎖住這段`); say('偵測到碰撞，影片已鎖住');
   }
@@ -314,36 +438,70 @@ function say(text) {
 }
 
 /* ---------- 影片頁 ---------- */
-let playURL = null, saveFile = null;
+const picked = new Map();   // id -> { s, file }，勾選時就把檔案準備好，iOS 要在點擊當下叫分享
+const segName = s => `行車_${stamp(new Date(s.id)).replace(/[: ]/g, '-')}.${s.mime.includes('mp4') ? 'mp4' : 'webm'}`;
+const segFile = async s => new File([await segBlob(s)], segName(s), { type: s.mime });
+function clipBtns() {
+  const all = [...picked.values()], files = all.map(p => p.file).filter(Boolean);
+  $('cSave').disabled = !all.length || files.length < all.length || !navigator.canShare?.({ files });
+  $('cLock').disabled = $('cDel').disabled = !all.length;
+  $('cLock').lastElementChild.textContent = all.length && all.every(p => p.s.locked) ? '解鎖' : '鎖住';
+  $('cLock').setAttribute('aria-label', $('cLock').lastElementChild.textContent);
+}
 async function renderClips() {
   const segs = (await allSegs()).reverse();
-  $('clipSum').textContent = segs.length ? `${segs.length} 段，共 ${gb(segs.reduce((a, s) => a + s.bytes, 0))}。鎖住的不會被自動刪除。` : '還沒有影片。';
+  for (const id of picked.keys()) if (!segs.some(s => s.id === id)) picked.delete(id);
+  $('clipSum').textContent = segs.length ? `${segs.length} 段，共 ${gb(segs.reduce((a, s) => a + s.bytes, 0))}。點畫面播放，勾選後可以存到照片、鎖住或刪除。` : '還沒有影片。';
   $('clips').replaceChildren(...segs.map(s => {
-    const li = document.createElement('li'), d = document.createElement('div'), sm = document.createElement('small');
-    const live = s.id === cur?.seg.id;
-    d.textContent = (s.locked ? '🔒 ' : '') + stamp(new Date(s.id));
-    sm.textContent = live ? '錄影中' : `${s.cut || !s.end ? '沒有正常結束' : hms((s.end - s.id) / 1000)}，${mb(s.bytes)}` + (s.fps ? `，每秒 ${s.fps} 張` : '');
-    d.append(sm); li.append(d);
-    if (!live) for (const [t, fn] of [['播放', () => play(s)], [s.locked ? '解鎖' : '鎖住', async () => { s.locked = !s.locked; await saveSeg(s); renderClips(); }],
-      ['刪除', async () => { if (confirm('刪除這段影片？刪掉就救不回來。')) { await delSeg(s.id); renderClips(); } }]]) {
-      const b = document.createElement('button'); b.textContent = t; b.onclick = fn; li.append(b);
-    }
-    return li;
+    const li = document.createElement('li'), live = s.id === cur?.seg.id;
+    const box = Object.assign(document.createElement('input'), { type: 'checkbox', disabled: live, checked: picked.has(s.id) });
+    box.setAttribute('aria-label', '選取 ' + stamp(new Date(s.id)));
+    box.onchange = async () => {
+      if (!box.checked) { picked.delete(s.id); return clipBtns(); }
+      const p = { s }; picked.set(s.id, p); clipBtns();
+      p.file = await segFile(s); clipBtns();
+    };
+    const b = document.createElement('button'), d = document.createElement('div'), sm = document.createElement('small');
+    b.className = 'play'; b.disabled = live;
+    if (s.thumb) { const im = new Image(); im.src = s.thumb; im.alt = ''; b.append(im); }
+    d.append(stamp(new Date(s.id)).slice(5), sm); b.append(d);
+    sm.textContent = live ? '錄影中' : `${s.cut || !s.end ? '沒有正常結束' : hms((s.end - s.id) / 1000).replace(/^00:/, '')}，${mb(s.bytes)}`;
+    if (s.locked) b.append($('icLock').content.cloneNode(true));
+    b.onclick = () => play(s);
+    li.append(box, b); return li;
   }));
+  clipBtns();
 }
+let playURL = null;
 async function play(s) {
-  const blob = await segBlob(s);
+  const f = await segFile(s);
   if (playURL) URL.revokeObjectURL(playURL);
-  playURL = URL.createObjectURL(blob);
-  const ext = s.mime.includes('mp4') ? 'mp4' : 'webm';
-  saveFile = new File([blob], `行車_${stamp(new Date(s.id)).replace(/[: ]/g, '-')}.${ext}`, { type: s.mime });
-  $('player').src = playURL; $('player').hidden = false;
+  playURL = URL.createObjectURL(f);
+  $('playT').textContent = stamp(new Date(s.id)).slice(5);
+  $('player').src = playURL; openPage('pgPlay');
   $('player').onerror = () => log('這段影片播不出來');
-  $('btnSave').hidden = !navigator.canShare?.({ files: [saveFile] });
-  $('player').scrollIntoView({ block: 'nearest' });
   $('player').play().catch(() => {});
 }
-$('btnSave').onclick = () => navigator.share({ files: [saveFile] }).then(() => log('影片已分享'), e => { if (e.name !== 'AbortError') log('存檔失敗：' + e.name); });
+$('cSave').onclick = () => navigator.share({ files: [...picked.values()].map(p => p.file) }).then(() => { log('影片已分享'); picked.clear(); renderClips(); }, e => { if (e.name !== 'AbortError') log('存檔失敗：' + e.name); });
+$('cLock').onclick = async () => {
+  const all = [...picked.values()], to = !all.every(p => p.s.locked);
+  for (const p of all) { p.s.locked = to; await saveSeg(p.s); }
+  picked.clear(); renderClips();
+};
+$('cDel').onclick = async () => {
+  const all = [...picked.values()], n = all.filter(p => p.s.locked).length;
+  if (!confirm(`刪除選取的 ${all.length} 段影片？${n ? `其中 ${n} 段是鎖住的。` : ''}刪掉就救不回來。`)) return;
+  for (const p of all) await delSeg(p.s.id);
+  picked.clear(); renderClips();
+};
+async function showUsed() { $('used').textContent = '已用 ' + gb((await allSegs()).reduce((a, s) => a + s.bytes, 0)); }
+$('btnWipe').onclick = async () => {
+  const del = (await allSegs()).filter(s => !s.locked && s.id !== cur?.seg.id);
+  if (!del.length) return log('沒有可以刪除的影片');
+  if (!confirm(`刪除 ${del.length} 段沒鎖住的影片？刪掉就救不回來。`)) return;
+  for (const s of del) await delSeg(s.id);
+  showUsed(); log(`已刪除 ${del.length} 段影片`);
+};
 
 /* ---------- 檢查頁 ---------- */
 const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
@@ -387,9 +545,9 @@ async function reportText() {
   const f = (n, s) => s > 1 ? (n / s).toFixed(1) : '無';
   return ['行車記錄器測試報告 ' + stamp(), navigator.userAgent, '',
     ...(await capList()).map(([k, v]) => k + '：' + v),
-    '空間測試：' + load('fillResult', '還沒測'), '前後鏡頭同時開：' + load('dualResult', '還沒測'), '定位誤差：' + (gpsAcc == null ? '沒有資料' : gpsAcc + ' 公尺'), '',
+    '空間測試：' + load('fillResult', '還沒測'), '測速資料：' + (camData ? camData.date + '，' + camData.cams.length + ' 筆' : '沒有'), '定位誤差：' + (gpsAcc == null ? '沒有資料' : gpsAcc + ' 公尺'), '',
     ...ASKS.map(([k, q]) => q + '：' + (ans[k] || '還沒填')), '',
-    ...runs.slice(-8).map(r => `[${r.start}] 錄 ${hms(r.sec)}，${r.segs} 段，${gb(r.bytes)}，${r.camera}\n  設定：燒字 ${r.cfg.burn ? '開' : '關'}、聲音 ${r.cfg.audio ? '開' : '關'}、${r.cfg.rate} Mbps\n  每秒張數：亮 ${f(r.onFrames, r.onSec)}、關螢幕 ${f(r.darkFrames, r.darkSec)}、最差一段 ${r.minFps === 999 ? '無' : r.minFps}\n  關螢幕 ${hms(r.darkSec)}，換段最長空 ${r.maxGap} 毫秒，循環刪除 ${r.deleted} 段\n  中斷 ${r.events} 次，碰撞 ${r.impacts} 次，最大 ${r.maxG} G，語音播完 ${r.spoken} 次`),
+    ...runs.slice(-8).map(r => `[${r.start}] 錄 ${hms(r.sec)}，${r.segs} 段，${gb(r.bytes)}，${r.camera}\n  設定：${r.auto ? '自動開始、' : ''}${r.cfg.res || 1080}p、燒字 ${r.cfg.burn ? '開' : '關'}、聲音 ${r.cfg.audio ? '開' : '關'}、${r.cfg.rate} Mbps\n  每秒張數：亮 ${f(r.onFrames, r.onSec)}、關螢幕 ${f(r.darkFrames, r.darkSec)}、最差一段 ${r.minFps === 999 ? '無' : r.minFps}\n  關螢幕 ${hms(r.darkSec)}，換段最長空 ${r.maxGap} 毫秒，循環刪除 ${r.deleted} 段\n  中斷 ${r.events} 次，碰撞 ${r.impacts} 次，最大 ${r.maxG} G，語音播完 ${r.spoken} 次，測速語音 ${r.alerts ?? 0} 次`),
     '', ...logs.slice(-120)].join('\n');
 }
 async function renderReport() { $('report').textContent = await reportText(); }
@@ -404,7 +562,7 @@ $('btnVoice').onclick = () => say('前方五百公尺有測速照相，速限六
 let filling = false;
 $('btnFill').onclick = async () => {
   if (filling) { filling = false; return; }
-  if (recording || busy || dualing) { $('fillMsg').textContent = '請先停止錄影。'; return; }
+  if (recording || busy) { $('fillMsg').textContent = '請先停止錄影。'; return; }
   filling = true; $('btnFill').textContent = '停止測試';
   navigator.storage?.persist?.().catch(() => {});
   const size = 64e6, buf = new Uint8Array(size);
@@ -425,50 +583,19 @@ $('btnFill').onclick = async () => {
   log('空間測試：' + res); renderCaps(); renderReport();
 };
 
-/* 前後鏡頭同時開：先開後鏡頭、再開前鏡頭，數 6 秒內兩邊各收到幾張。
-   開得起來不算數，iOS 可能只是把第一顆靜音，所以一定要數張數 */
-let dualing = false;
-$('btnDual').onclick = async () => {
-  if (recording || busy || filling || dualing) { $('dualMsg').textContent = '請先停止錄影或其他測試。'; return; }
-  dualing = true; $('btnDual').disabled = true; $('dual').hidden = false;
-  $('dualMsg').textContent = '測試中，請等 10 秒';
-  const open = [], sleep = ms => new Promise(r => setTimeout(r, ms));
-  const start = async (facing, el) => {
-    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: facing }, width: { ideal: 1280 }, height: { ideal: 720 } } });
-    const c = { s, el, n: 0, track: s.getVideoTracks()[0] };
-    open.push(c); el.srcObject = s;
-    const tick = () => { c.n++; if (dualing) el.requestVideoFrameCallback(tick); };
-    el.requestVideoFrameCallback(tick);
-    await Promise.race([el.play(), sleep(3000)]);
-    return c;
-  };
-  let res, step = '後鏡頭';
-  try {
-    const back = await start('environment', $('dualBack')); await sleep(1000);
-    step = '前鏡頭';
-    const front = await start('user', $('dualFront')); await sleep(1000);
-    const b0 = back.n, f0 = front.n; await sleep(6000);
-    const b = (back.n - b0) / 6, f = (front.n - f0) / 6;
-    const st = c => c.track.readyState === 'ended' ? '被關掉' : c.track.muted ? '被暫停' : '開著';
-    res = (b >= 10 && f >= 10 ? '可以' : '不行') + `（後鏡頭每秒 ${b.toFixed(1)} 張、${st(back)}；前鏡頭每秒 ${f.toFixed(1)} 張、${st(front)}）`;
-  } catch (e) { res = `測不出來，${step}打不開（${e.name || e}）`; }
-  dualing = false;
-  open.forEach(c => { c.track.stop(); c.el.srcObject = null; });
-  $('dual').hidden = true; $('btnDual').disabled = false;
-  store('dualResult', res); $('dualMsg').textContent = '結果：' + res;
-  log('前後鏡頭同時開：' + res); renderReport();
-};
-
 /* ---------- 開機 ---------- */
 $('btnRec').onclick = () => recording ? stopRec() : startRec();
 $('btnLock').onclick = () => lockCurrent('已鎖住這段');
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('nav button').forEach(x => x === b ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
-  document.querySelectorAll('.tab').forEach(t => t.hidden = t.id !== 'tab-' + b.dataset.tab);
-  if (b.dataset.tab !== 'clips') $('player').pause();
-  if (b.dataset.tab === 'clips') renderClips();
-  if (b.dataset.tab === 'check') { renderCaps(); renderAsks(); renderReport(); }
+const ON = { pgClips: renderClips, pgSet: showUsed, pgCheck: () => { renderCaps(); renderAsks(); renderReport(); } };
+function openPage(id) { $(id).hidden = false; $(id).scrollTop = 0; ON[id]?.(); }
+$('btnClips').onclick = () => openPage('pgClips');
+$('btnSet').onclick = () => openPage('pgSet');
+$('btnCheck').onclick = () => openPage('pgCheck');
+document.querySelectorAll('.close').forEach(b => b.onclick = () => {
+  b.closest('.pg').hidden = true;
+  if (b.id === 'pClose') { $('player').pause(); $('player').removeAttribute('src'); $('player').load(); }
 });
+showArm();
 (async () => {
   window.speechSynthesis?.getVoices();
   tx('fill', 'readwrite', t => t.objectStore('fill').clear()).catch(() => {});

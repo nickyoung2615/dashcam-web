@@ -1,0 +1,31 @@
+name: 每日更新測速資料
+on:
+  schedule:
+    - cron: "20 19 * * *"   # 台灣時間每天 03:20
+  workflow_dispatch:
+  push:
+    paths: [scripts/update_cameras.py, .github/workflows/cameras.yml]
+permissions:
+  contents: write
+  pages: write
+concurrency: cameras
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/test_cameras.py
+      - run: python3 scripts/update_cameras.py || (sleep 120 && python3 scripts/update_cameras.py)
+      - name: 有變才送出
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add cameras.json
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "更新測速資料"
+          git pull --rebase && git push
+          # 用內建權杖推送不會自動重建網站，要自己叫一次
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"

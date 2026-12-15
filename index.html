@@ -2,9 +2,9 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<title>行車記錄器 測試版</title>
+<title>行車記錄器</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self' blob:; img-src 'self' blob:; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self' blob:; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -17,64 +17,66 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<main>
-  <section id="tab-rec" class="tab">
-    <div class="stage">
-      <video id="cam" playsinline muted autoplay></video>
-      <canvas id="burn" hidden></canvas>
-      <p id="stageMsg">按「開始錄影」打開鏡頭</p>
-      <div class="status"><span id="dot"></span><span id="recTime">未錄影</span></div>
-      <div class="speed"><b id="speed">--</b><small>km/h</small></div>
-    </div>
-    <div class="controls">
-      <button id="btnRec" class="primary">開始錄影</button>
-      <button id="btnDark">關螢幕</button>
-      <button id="btnLock">鎖住這段</button>
-      <p id="live" role="status"></p>
-    </div>
-  </section>
-
-  <section id="tab-clips" class="tab" hidden>
-    <h1>影片</h1>
-    <p id="clipSum" class="muted"></p>
-    <video id="player" controls playsinline hidden></video>
-    <button id="btnSave" hidden>存到照片</button>
-    <ul id="clips"></ul>
-  </section>
-
-  <section id="tab-check" class="tab" hidden>
-    <h1>檢查</h1>
-    <h2>這支手機</h2>
-    <dl id="caps"></dl>
-    <h2>單項測試</h2>
-    <div class="row"><button id="btnVoice">播一句語音</button><button id="btnFill">測儲存空間上限</button></div>
-    <p id="fillMsg" class="muted" role="status">會寫入測試資料到 8 GB 或寫不進去為止，結束後自動刪除。不要在錄影時做。</p>
-    <div class="row"><button id="btnDual">測前後鏡頭同時開</button></div>
-    <div id="dual" hidden><video id="dualBack" playsinline muted></video><video id="dualFront" playsinline muted></video></div>
-    <p id="dualMsg" class="muted" role="status">約 10 秒，看這支手機能不能同時錄前方和車內。不要在錄影時做。</p>
-    <h2>你的觀察</h2>
-    <div id="asks"></div>
-    <h2>錄影設定</h2>
-    <p class="muted">錄影中改的設定，下次開始錄影才生效。</p>
-    <label>時間與車速燒進畫面<input type="checkbox" id="optBurn"></label>
-    <label>錄下車內聲音<input type="checkbox" id="optAudio"></label>
-    <label>錄影中每 2 分鐘播一次語音<input type="checkbox" id="optTalk"></label>
-    <label>每段長度<select id="optSeg"><option value="60">1 分鐘</option><option value="180">3 分鐘</option></select></label>
-    <label>畫質<select id="optRate"><option value="5">省空間（5 Mbps）</option><option value="8">一般（8 Mbps）</option><option value="12">較清楚（12 Mbps）</option></select></label>
-    <label>影片最多佔用<select id="optMax"><option value="1">1 GB</option><option value="4">4 GB</option><option value="8">8 GB</option><option value="16">16 GB</option></select></label>
-    <label>碰撞靈敏度<select id="optG"><option value="1.5">高（1.5 G）</option><option value="2.5">中（2.5 G）</option><option value="4">低（4 G）</option></select></label>
-    <h2>測試報告</h2>
-    <p class="muted">不含位置座標，也不會自動傳出去。</p>
-    <div class="row"><button id="btnShare" class="primary">分享報告</button><button id="btnClearLog">清除紀錄</button></div>
-    <pre id="report"></pre>
-  </section>
+<main id="home">
+  <video id="cam" playsinline muted autoplay></video>
+  <canvas id="burn" hidden></canvas>
+  <button id="arm">點一下畫面，開始待命</button>
+  <div class="tl"><div class="pill"><i id="dot"></i><span id="recTime">未錄影</span></div><p id="toast" role="status" hidden></p></div>
+  <div class="tr"><button id="btnLock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg><span>鎖住</span></button><button id="btnClips"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" /> <rect x="2" y="6" width="14" height="12" rx="2" /></svg><span>影片</span></button><button id="btnSet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg><span>設定</span></button></div>
+  <div class="dash">
+    <div class="sp"><b id="speed">--</b>km/h</div>
+    <div class="al" id="al"><div class="lim" id="lim" hidden></div><div><b id="alT">等待定位</b><span id="alS"></span></div></div>
+    <button id="btnDark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" /></svg><span>關螢幕</span></button>
+    <button id="btnRec"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" /></svg><span>錄影</span></button>
+  </div>
 </main>
-<nav>
-  <button data-tab="rec" aria-current="page">錄影</button>
-  <button data-tab="clips">影片</button>
-  <button data-tab="check">檢查</button>
-</nav>
+
+<section id="pgClips" class="pg" hidden>
+  <header><h1>影片</h1><div class="acts"><button id="cSave" aria-label="存到照片"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <path d="m7 10 5 5 5-5" /></svg><span>存到照片</span></button><button id="cLock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg><span>鎖住</span></button><button id="cDel" aria-label="刪除" class=danger><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg><span>刪除</span></button><button id="cClose" aria-label="關閉" class=close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg><span>關閉</span></button></div></header>
+  <p id="clipSum" class="muted"></p>
+  <ul id="clips"></ul>
+</section>
+<section id="pgPlay" class="pg" hidden>
+  <header><h1 id="playT"></h1><button id="pClose" class=close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg><span>關閉</span></button></header>
+  <video id="player" controls playsinline></video>
+</section>
+
+<section id="pgSet" class="pg" hidden>
+  <header><h1>設定</h1><button id="sClose" class=close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg><span>關閉</span></button></header>
+  <p class="muted">錄影中改的錄影設定，下次開始錄影才生效。</p>
+  <div class="cols"><div><div class="grp"><h2>錄影</h2><label class="r">解析度<select id="optRes"><option value="1080">1080p</option><option value="720">720p（較省電）</option></select></label>
+<label class="r">畫質<select id="optQ"><option value="1">省空間</option><option value="2">一般</option><option value="3">較清楚</option></select></label>
+<label class="r">錄下車內聲音<input type="checkbox" id="optAudio"></label>
+<label class="r">每段長度<select id="optSeg"><option value="60">1 分鐘</option><option value="180">3 分鐘</option><option value="300">5 分鐘</option></select></label>
+<label class="r">鏡頭<select id="optCam"><option value="environment">前方</option><option value="user">車內</option></select></label></div><div class="grp"><h2>自動</h2><label class="r">車速超過 10 km/h 自動錄<input type="checkbox" id="optAuto"></label>
+<label class="r">停車後自動停止<select id="optStop"><option value="0">不自動</option><option value="3">3 分鐘</option><option value="5">5 分鐘</option><option value="10">10 分鐘</option></select></label>
+<label class="r">錄影時自動關螢幕<select id="optDark"><option value="0">不自動</option><option value="30">30 秒</option><option value="60">1 分鐘</option><option value="180">3 分鐘</option></select></label></div></div><div><div class="grp"><h2>碰撞</h2><label class="r">碰撞鎖檔靈敏度<select id="optG"><option value="0">關閉</option><option value="4">低</option><option value="2.5">中</option><option value="1.5">高</option></select></label></div><div class="grp"><h2>測速提醒</h2><label class="r">語音提醒<input type="checkbox" id="optCams"></label>
+<label class="r">提前多遠提醒<select id="optRange"><option value="300">300 公尺</option><option value="500">500 公尺</option><option value="800">800 公尺</option></select></label>
+<label class="r">超速多少才警告<select id="optTol"><option value="0">0 km/h</option><option value="5">5 km/h</option><option value="10">10 km/h</option></select></label>
+<p class="muted" id="camInfo"></p></div><div class="grp"><h2>影片上的文字</h2><label class="r">日期時間<input type="checkbox" id="optTime"></label>
+<label class="r">車速<input type="checkbox" id="optSpeed"></label>
+<label class="r">座標<input type="checkbox" id="optPos"></label></div><div class="grp"><h2>儲存空間</h2><label class="r">影片最多佔用<select id="optMax"><option value="4">4 GB</option><option value="8">8 GB</option><option value="16">16 GB</option></select></label>
+<div class="r"><span id="used"></span><button id="btnWipe" class="danger">刪除未鎖住的</button></div></div></div></div>
+  <button id="btnCheck">檢查手機與測試報告</button>
+</section>
+
+<section id="pgCheck" class="pg" hidden>
+  <header><h1>檢查與報告</h1><button id="kClose" class=close><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg><span>關閉</span></button></header>
+  <h2>這支手機</h2>
+  <dl id="caps"></dl>
+  <h2>單項測試</h2>
+  <div class="row"><button id="btnVoice">播一句語音</button><button id="btnFill">測儲存空間上限</button></div>
+  <p id="fillMsg" class="muted" role="status">會寫入測試資料到 8 GB 或寫不進去為止，結束後自動刪除。不要在錄影時做。</p>
+  <h2>你的觀察</h2>
+  <div id="asks"></div>
+  <h2>測試報告</h2>
+  <p class="muted">不含位置座標，也不會自動傳出去。</p>
+  <div class="row"><button id="btnShare" class="primary">分享報告</button><button id="btnClearLog">清除紀錄</button></div>
+  <pre id="report"></pre>
+</section>
 <button id="dark" hidden aria-label="點一下亮螢幕"><span>錄影繼續中，點一下就會亮</span></button>
+<template id="icSquare"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /></svg></template><template id="icCircle"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" /></svg></template><template id="icLock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg></template>
+<script src="alerts.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
